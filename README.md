@@ -28,6 +28,8 @@ The build creates a `.app` for your Mac's architecture. You can move it to Appli
 - Window layout and display updates. [`src/widget/mod.rs`](src/widget/mod.rs)
 - Chart drawing and 60-second history. [`src/widget/chart.rs`](src/widget/chart.rs)
 - Colors, transparency, and fonts. [`src/widget/theme.rs`](src/widget/theme.rs)
+- Memory unit tests. [`src/metrics/tests.rs`](src/metrics/tests.rs)
+- Chart unit tests. [`src/widget/chart/tests.rs`](src/widget/chart/tests.rs)
 
 ## License
 
