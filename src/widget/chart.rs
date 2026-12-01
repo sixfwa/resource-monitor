@@ -13,6 +13,7 @@ use objc2_foundation::{ns_string, MainThreadMarker, NSObjectProtocol, NSPoint, N
 use super::{rect, theme};
 
 pub(super) const HISTORY: Duration = Duration::from_secs(60);
+const MAX_CONNECTED_GAP: Duration = Duration::from_secs(3);
 const PADDING: f64 = 4.0;
 const DOT_RADIUS: f64 = 2.5;
 
@@ -20,6 +21,14 @@ pub(super) struct Sample {
     at: Instant,
     cpu: Option<f64>,
     memory: Option<f64>,
+}
+
+// How one sample extends a series: start a segment, continue it, or leave a gap.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SeriesStep {
+    Move(Instant, f64),
+    Line(Instant, f64),
+    Missing,
 }
 
 declare_class!(
@@ -97,6 +106,32 @@ fn record_sample(samples: &mut VecDeque<Sample>, sample: Sample) {
     samples.push_back(sample);
 }
 
+fn series_steps(
+    samples: &VecDeque<Sample>,
+    usage: impl Fn(&Sample) -> Option<f64>,
+) -> Vec<SeriesStep> {
+    let mut steps = Vec::with_capacity(samples.len());
+    let mut previous_at: Option<Instant> = None;
+
+    for sample in samples {
+        let Some(percent) = usage(sample) else {
+            previous_at = None;
+            steps.push(SeriesStep::Missing);
+            continue;
+        };
+        let at = sample.at;
+        let connects = previous_at.is_some_and(|previous| at - previous <= MAX_CONNECTED_GAP);
+        let step = if connects {
+            SeriesStep::Line(at, percent)
+        } else {
+            SeriesStep::Move(at, percent)
+        };
+        steps.push(step);
+        previous_at = Some(at);
+    }
+    steps
+}
+
 fn draw_grid(plot: NSRect) {
     let left = plot.origin.x;
     let bottom = plot.origin.y;
@@ -136,25 +171,27 @@ fn draw_series(
             let mut pattern = [3.0, 4.0];
             path.setLineDash_count_phase(pattern.as_mut_ptr(), pattern.len() as isize, 0.0);
         }
-        let mut previous = None;
+        let mut latest = None;
 
-        for sample in samples {
-            let Some(percent) = usage(sample) else {
-                previous = None;
-                continue;
-            };
-            let point = plot_point(plot, now - sample.at, percent);
-            if previous.is_some() {
-                path.lineToPoint(point);
-            } else {
-                path.moveToPoint(point);
+        for step in series_steps(samples, usage) {
+            match step {
+                SeriesStep::Move(at, percent) => {
+                    let point = plot_point(plot, now - at, percent);
+                    path.moveToPoint(point);
+                    latest = Some(point);
+                }
+                SeriesStep::Line(at, percent) => {
+                    let point = plot_point(plot, now - at, percent);
+                    path.lineToPoint(point);
+                    latest = Some(point);
+                }
+                SeriesStep::Missing => latest = None,
             }
-            previous = Some(point);
         }
 
         color.setStroke();
         path.stroke();
-        if let Some(point) = previous {
+        if let Some(point) = latest {
             color.setFill();
             NSBezierPath::bezierPathWithOvalInRect(rect(
                 point.x - DOT_RADIUS,
