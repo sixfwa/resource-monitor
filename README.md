@@ -21,6 +21,14 @@ open 'target/Resource Monitor.app'
 
 The build creates a `.app` for your Mac's architecture. You can move it to Applications and open it from Finder. All system readings stay on your Mac.
 
+## Code layout
+
+- App startup, refresh timer, and Quit menu. [`src/main.rs`](src/main.rs)
+- CPU and memory sampling. [`src/metrics.rs`](src/metrics.rs)
+- Window layout and display updates. [`src/widget/mod.rs`](src/widget/mod.rs)
+- Chart drawing and 60-second history. [`src/widget/chart.rs`](src/widget/chart.rs)
+- Colors, transparency, and fonts. [`src/widget/theme.rs`](src/widget/theme.rs)
+
 ## License
 
 [MIT](LICENSE)

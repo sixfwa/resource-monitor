@@ -10,7 +10,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{ns_string, MainThreadMarker, NSObjectProtocol, NSPoint, NSRect};
 
-use crate::{gray, rect};
+use super::{rect, theme};
 
 pub(super) const HISTORY: Duration = Duration::from_secs(60);
 const PADDING: f64 = 4.0;
@@ -44,7 +44,7 @@ declare_class!(
             let size = self.bounds().size;
             let plot = rect(PADDING, PADDING, size.width - 2.0 * PADDING, size.height - 2.0 * PADDING);
             let samples = self.ivars().borrow();
-            let [cpu, memory] = series_colors();
+            let [cpu, memory] = theme::series_colors();
 
             draw_grid(plot);
             if let Some(latest) = samples.back() {
@@ -97,10 +97,6 @@ fn record_sample(samples: &mut VecDeque<Sample>, sample: Sample) {
     samples.push_back(sample);
 }
 
-pub(super) fn series_colors() -> [Retained<NSColor>; 2] {
-    [gray(0.96), gray(0.67)]
-}
-
 fn draw_grid(plot: NSRect) {
     let left = plot.origin.x;
     let bottom = plot.origin.y;
@@ -118,7 +114,7 @@ fn draw_grid(plot: NSRect) {
             path.moveToPoint(NSPoint::new(x, bottom));
             path.lineToPoint(NSPoint::new(x, top));
         }
-        NSColor::colorWithWhite_alpha(1.0, 0.15).setStroke();
+        theme::grid_color().setStroke();
         path.stroke();
     }
 }
@@ -204,6 +200,27 @@ mod tests {
             .map(|sample| (sample.at - start).as_secs())
             .collect();
         assert_eq!(retained_seconds, [1, 30, 61]);
+    }
+
+    #[test]
+    fn discards_all_stale_samples_after_a_long_gap() {
+        let start = Instant::now();
+        let after_gap = start + Duration::from_secs(120);
+        let mut samples = VecDeque::new();
+
+        for at in [start, start + Duration::from_secs(1), after_gap] {
+            record_sample(
+                &mut samples,
+                Sample {
+                    at,
+                    cpu: Some(25.0),
+                    memory: Some(50.0),
+                },
+            );
+        }
+
+        assert_eq!(samples.len(), 1);
+        assert_eq!(samples[0].at, after_gap);
     }
 
     #[test]
