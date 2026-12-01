@@ -1,0 +1,39 @@
+name: macOS CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS build and tests
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install stable Rust and rustfmt
+        run: rustup toolchain install stable --profile minimal --component rustfmt
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run tests
+        run: cargo test --locked
+      - name: Build the app
+        run: sh build-app.sh
+      - name: Verify the app signature
+        run: codesign --verify --strict 'target/Resource Monitor.app'
+      - name: Archive the app
+        run: ditto -c -k --sequesterRsrc --keepParent 'target/Resource Monitor.app' 'target/Resource Monitor.zip'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: resource-monitor-macos
+          path: target/Resource Monitor.zip
+          if-no-files-found: error
+          compression-level: 0
